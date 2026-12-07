@@ -240,6 +240,7 @@ async function loadFB(cfg){
 }
 /* 관리자 로그인 (이메일/비밀번호) — 로그인하지 않으면 데이터에 접근할 수 없습니다 */
 async function ensureLogin(){
+  try{await FB.au.getRedirectResult(FB.auth)}catch(e){}
   const cur=await new Promise(res=>{const u=FB.au.onAuthStateChanged(FB.auth,x=>{u();res(x)})});
   if(cur){S.admin=cur.email;return cur}
   return new Promise(res=>{
@@ -247,9 +248,19 @@ async function ensureLogin(){
     ov.innerHTML=`<div class="md"><h2><i class="fa-solid fa-lock c-brand"></i> 관리자 로그인</h2><div class="sub">등록된 관리자 계정만 접속할 수 있습니다.</div>
       <div class="fld"><label>이메일</label><input id="lgE" type="email" autocomplete="username"></div>
       <div class="fld"><label>비밀번호</label><input id="lgP" type="password" autocomplete="current-password"></div>
-      <div class="btns"><button class="btn p" id="lgGo" style="width:100%">로그인</button></div></div>`;
+      <div class="btns"><button class="btn p" id="lgGo" style="width:100%">이메일로 로그인</button></div>
+      <div style="text-align:center;color:var(--mute);font-size:12px;margin:12px 0 8px">또는</div>
+      <button class="btn" id="lgG" style="width:100%"><i class="fa-brands fa-google"></i> 구글 계정으로 로그인</button></div>`;
     document.body.appendChild(ov);const E=ov.querySelector('#lgE'),P=ov.querySelector('#lgP');setTimeout(()=>E.focus(),50);
     const go=async()=>{try{const r=await FB.au.signInWithEmailAndPassword(FB.auth,E.value.trim(),P.value);S.admin=r.user.email;ov.remove();res(r.user)}catch(e){P.value='';toast('이메일 또는 비밀번호가 맞지 않습니다',3000)}};
+    const goG=async()=>{const pr=new FB.au.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
+      try{const r=await FB.au.signInWithPopup(FB.auth,pr);S.admin=r.user.email;ov.remove();res(r.user)}
+      catch(e){
+        if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment'){try{await FB.au.signInWithRedirect(FB.auth,pr)}catch(x){toast('구글 로그인을 열 수 없습니다',3500)}}
+        else if(e.code==='auth/unauthorized-domain')toast('Firebase 승인된 도메인에 이 사이트 주소를 추가해야 합니다',5000);
+        else if(e.code==='auth/operation-not-allowed')toast('Firebase에서 구글 로그인 사용이 꺼져 있습니다',4500);
+        else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')toast('구글 로그인 실패: '+(e.code||e.message),4000)}};
+    ov.querySelector('#lgG').onclick=goG;
     ov.querySelector('#lgGo').onclick=go;P.onkeydown=e=>{if(e.key==='Enter')go()};
   });
 }
@@ -261,7 +272,7 @@ async function connectCloud(cfg){
     S.events={};snap.forEach(d=>S.events[d.id]=d.data());
     if(!S.events[S.eid])S.eid=Object.keys(S.events).sort((a,b)=>(S.events[b].createdAt||0)-(S.events[a].createdAt||0))[0]||null;
     subscribeEvent();render()
-  },err=>{S.cloudErr=err.code||String(err);renderHeader();toast('동기화 오류: '+S.cloudErr,4000)});
+  },err=>{S.cloudErr=err.code||String(err);renderHeader();toast(S.cloudErr==='permission-denied'?'권한이 없습니다. 이 계정(이메일)이 보안 규칙의 관리자 목록에 있는지 확인하세요':'동기화 오류: '+S.cloudErr,6000)});
 }
 let subKey=null;
 function subscribeEvent(){
