@@ -132,7 +132,7 @@ code{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-size:12px}
 body.locked header,body.locked nav,body.locked main{visibility:hidden}
 </style>
 </head>
-<body>
+<body class="locked">
 <header><div class="hwrap">
   <div class="logo"><i class="fa-solid fa-clipboard-user"></i>참석 관리</div>
   <select id="evSel" class="hsel" title="행사 선택"></select>
@@ -663,7 +663,7 @@ function settings(section){
   if(section==='cloud'){
     const saved=(()=>{try{return localStorage.getItem('att_fbcfg')||''}catch{return ''}})();
     body.innerHTML=`<div class="alert ${S.cloud?'i':'w'}">${S.cloud?'<b>실시간 동기화 사용 중</b> — 여러 직원이 각자 휴대폰으로 같은 명단에 체크할 수 있습니다.':'지금은 <b>이 기기에만</b> 저장됩니다. 여러 명이 동시에 체크하려면 Firebase를 연결하세요.'}</div>
-     <div class="fld"><label>Firebase 설정 (firebaseConfig 붙여넣기)</label><textarea id="fbCfg" style="min-height:130px;font-family:monospace;font-size:12px" placeholder='{ apiKey: "AIzaSyBcPLWvDW6r0Kdc_woPvPnquPk0nPO3zM8", authDomain: "attendance-system-229f6.firebaseapp.com", projectId: "attendance-system-229f6", appId: "1:1007828523653:web:df23c53a139a24aa0927ec" }'>${esc(saved)}</textarea></div>
+     <div class="fld"><label>Firebase 설정 (firebaseConfig 붙여넣기)</label><textarea id="fbCfg" style="min-height:130px;font-family:monospace;font-size:12px" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }'>${esc(saved)}</textarea></div>
      <div style="font-size:12px;color:var(--mute);line-height:1.6">연결하면 관리자 로그인(이메일/비밀번호)이 필요합니다. Firebase 콘솔에서 Authentication(이메일/비밀번호)을 켜고 관리자 계정을 만들어 두세요. 보안 규칙은 관리자 이메일만 명단을 읽을 수 있도록 설정합니다. ${S.admin?`<br>로그인: <b>${esc(S.admin)}</b>`:''}</div>
      <div class="btns">${S.cloud?'<button class="btn" id="fbOut">로그아웃</button><button class="btn" id="fbOff">연동 끊기</button>':''}<button class="btn p" id="fbOn">연결</button></div>`;
     $('#fbOn',ov).onclick=async()=>{
@@ -883,6 +883,7 @@ $('#xlBtn').onclick=exportXlsx;$('#qrBtn').onclick=qrModal;$('#setBtn').onclick=
   }else
   try{if(localStorage.getItem('att_cloud')==='1'){const txt=localStorage.getItem('att_fbcfg')||'',cfg={};[...txt.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g)].forEach(x=>cfg[x[1]]=x[2]);if(cfg.apiKey){await connectCloud(cfg);cloudOk=true}}}catch(e){S.cloud=false;S.cloudErr='';toast('클라우드 연결 실패 — 로컬 모드로 시작합니다',3500)}
   if(!cloudOk){if(!L.d.events[S.eid])S.eid=Object.keys(L.d.events).sort((a,b)=>(L.d.events[b].meta.createdAt||0)-(L.d.events[a].meta.createdAt||0))[0]||null;DB.pull()}
+  document.body.classList.remove('locked');
   render();
 })();
 window.addEventListener('beforeunload',()=>{});
