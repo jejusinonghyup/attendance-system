@@ -129,6 +129,7 @@ code{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-size:12px}
 .qrbox{display:grid;place-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .qrbox svg{width:100%;max-width:300px;height:auto}
 .sigimg{height:38px;border:1px solid var(--line);border-radius:6px;background:#fff;vertical-align:middle;margin-left:6px;cursor:zoom-in}
+body.locked header,body.locked nav,body.locked main{visibility:hidden}
 </style>
 </head>
 <body>
@@ -151,6 +152,9 @@ code{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-size:12px}
 <main id="main"></main>
 
 <script>
+/* 관리자 페이지 고정 연결 설정 — 비밀키가 아닙니다. 접근은 로그인 + Firestore 보안 규칙으로 막습니다.
+   예: {apiKey:"...",authDomain:"...",projectId:"...",storageBucket:"...",messagingSenderId:"...",appId:"..."} */
+const EMBEDDED_CONFIG=null;
 /* ============ 유틸 ============ */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -872,6 +876,11 @@ $('#xlBtn').onclick=exportXlsx;$('#qrBtn').onclick=qrModal;$('#setBtn').onclick=
   try{S.op=localStorage.getItem('att_op')||'';S.eid=localStorage.getItem('att_eid')||null}catch{}
   L.load();
   let cloudOk=false;
+  if(EMBEDDED_CONFIG){
+    document.body.classList.add('locked');
+    try{await connectCloud(EMBEDDED_CONFIG);cloudOk=true;document.body.classList.remove('locked')}
+    catch(e){document.body.classList.remove('locked');document.querySelector('header').style.display='none';document.querySelector('nav').style.display='none';$('#main').innerHTML='<div class="card empty" style="margin-top:40px"><h3>연결할 수 없습니다</h3>네트워크를 확인한 뒤 새로고침 해 주세요.</div>';return}
+  }else
   try{if(localStorage.getItem('att_cloud')==='1'){const txt=localStorage.getItem('att_fbcfg')||'',cfg={};[...txt.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g)].forEach(x=>cfg[x[1]]=x[2]);if(cfg.apiKey){await connectCloud(cfg);cloudOk=true}}}catch(e){S.cloud=false;S.cloudErr='';toast('클라우드 연결 실패 — 로컬 모드로 시작합니다',3500)}
   if(!cloudOk){if(!L.d.events[S.eid])S.eid=Object.keys(L.d.events).sort((a,b)=>(L.d.events[b].meta.createdAt||0)-(L.d.events[a].meta.createdAt||0))[0]||null;DB.pull()}
   render();
