@@ -155,48 +155,61 @@ function sigPad(cv){
 /* ctx: {meta,cp,find(name),mark(person,sig),addWalk(name,group,sig),after?} */
 function selfFlow(root,ctx){
   const m=ctx.meta,cpn=m.cps.find(c=>c.id===ctx.cp)?.name||'';
-  const shell=h=>{root.innerHTML=`<div class="sf"><div class="sf-h"><div class="sf-t">${esc(m.name)}</div><div class="sf-s">${esc([m.date,m.place].filter(Boolean).join(' · '))}</div></div>${h}</div>`};
-  const eq=(a,b)=>String(a||'').replace(/\s/g,'')===String(b||'').replace(/\s/g,'');
+  const shell=h=>{root.innerHTML=`<div class="sf"><div class="sf-h"><div class="sf-t">${esc(m.name)}</div><div class="sf-s">${esc([m.when||m.date,m.place].filter(Boolean).join(' · '))}</div></div>${h}</div>`};
   const stepName=(msg='',keep={})=>{
-    shell(`<div class="card"><h3>참석 확인</h3><div class="sub">${esc(m.groupLabel)}, 직명, 성명을 입력한 뒤 서명해 주세요.</div>${msg?`<div class="alert b">${esc(msg)}</div>`:''}
-      <div class="fld"><label>${esc(m.groupLabel)}</label><input id="sfG" list="sfGl" autocomplete="off" value="${esc(keep.group||'')}" style="font-size:17px">${ctx.groups?`<datalist id="sfGl">${ctx.groups().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</div>
-      <div class="fld"><label>직명</label><input id="sfT" autocomplete="off" placeholder="예: 팀장, 대리, 위원" value="${esc(keep.title||'')}" style="font-size:17px"></div>
-      <div class="fld"><label>성명</label><input id="sfN" autocomplete="off" placeholder="홍길동" value="${esc(keep.name||'')}" style="font-size:17px"></div>
-      <button class="btn p" id="sfGo" style="width:100%;padding:14px">다음</button></div>`);
-    const G=$('#sfG',root),T=$('#sfT',root),N=$('#sfN',root);setTimeout(()=>G.focus(),50);
-    const go=async()=>{const g=G.value.trim(),t=T.value.trim(),n=N.value.trim();
-      if(!g){toast(m.groupLabel+'을(를) 입력하세요');G.focus();return}if(!t){toast('직명을 입력하세요');T.focus();return}if(!n){toast('성명을 입력하세요');N.focus();return}
-      const typed={group:g,title:t,name:n};$('#sfGo',root).disabled=true;let list;
-      try{list=await ctx.find(n)}catch(e){return stepName('조회에 실패했습니다. 잠시 후 다시 시도해 주세요.',typed)}
-      if(!list.length)return m.allowWalkin?stepWalk(typed):stepName('명단에서 찾을 수 없습니다. 성명을 확인하거나 담당자에게 문의하세요.',typed);
-      let c=list;if(c.length>1){const a=c.filter(p=>eq(p.group,g));if(a.length)c=a;const b=c.filter(p=>eq(p.title,t));if(b.length)c=b}
-      c.length===1?stepVerify(c[0],typed):stepPick(c,typed)};
-    $('#sfGo',root).onclick=go;G.onkeydown=e=>{if(e.key==='Enter')T.focus()};T.onkeydown=e=>{if(e.key==='Enter')N.focus()};N.onkeydown=e=>{if(e.key==='Enter')go()};
+    shell(`<div class="card"><h3>참석 확인</h3><div class="sub">성명을 입력하면 등록된 정보를 확인할 수 있습니다.</div>${msg?`<div class="alert b">${esc(msg)}</div>`:''}
+      <div class="fld"><label>성명</label><input id="sfN" autocomplete="off" placeholder="홍길동" value="${esc(keep.name||'')}" style="font-size:19px"></div>
+      <button class="btn p" id="sfGo" style="width:100%;padding:14px">확인</button></div>`);
+    const N=$('#sfN',root);setTimeout(()=>N.focus(),50);
+    const go=async()=>{const n=N.value.trim();if(!n){toast('성명을 입력하세요');N.focus();return}$('#sfGo',root).disabled=true;let list;
+      try{list=await ctx.find(n)}catch(e){return stepName('조회에 실패했습니다. 잠시 후 다시 시도해 주세요.',{name:n})}
+      if(!list.length)return m.allowWalkin?stepWalk({name:n}):stepName('명단에서 찾을 수 없습니다. 성명을 확인하거나 담당자에게 문의하세요.',{name:n});
+      stepPick(list,n)};
+    $('#sfGo',root).onclick=go;N.onkeydown=e=>{if(e.key==='Enter')go()};
   };
-  const stepPick=(list,typed)=>{
-    shell(`<div class="card"><h3>${esc(typed.name)}님이 ${list.length}명입니다</h3><div class="sub">본인을 선택해 주세요.</div>
-      ${list.map((p,i)=>`<button class="pick" data-i="${i}">${esc(p.name)}<small>${esc([p.group,p.title,m.verifyPhone?maskPhone(p.phone):''].filter(Boolean).join(' · ')||'정보 없음')}</small></button>`).join('')}
+  const stepPick=(list,n)=>{
+    const one=list.length===1;
+    shell(`<div class="card"><h3>${one?`${esc(n)}님, 본인이 맞습니까?`:`${esc(n)}님이 ${list.length}명 있습니다`}</h3><div class="sub">${one?'아래 정보가 맞으면 서명으로 넘어갑니다.':'본인에 해당하는 항목을 선택해 주세요.'}</div>
+      ${list.map((p,i)=>{const done=p.checks&&p.checks[ctx.cp];return `<button class="pick" data-i="${i}" ${done?'disabled style="opacity:.55"':''}>
+        <span style="font-size:12.5px;color:var(--mute);font-weight:700">${esc(p.group||m.groupLabel+' 미입력')}</span>
+        <span style="display:block;font-size:17px;margin-top:2px">${esc(p.title||'직명 미입력')} · <b>${esc(p.name)}</b></span>
+        ${m.verifyPhone&&p.phone?`<small>${maskPhone(p.phone)}</small>`:''}
+        <small style="color:${done?'var(--ok)':'var(--brand)'};font-weight:800;margin-top:6px">${done?'✓ 이미 참석 처리되었습니다':(one?'네, 맞습니다 → 서명하기':'이 항목 선택 → 서명하기')}</small></button>`}).join('')}
+      ${m.allowWalkin?`<button class="btn" id="notme" style="width:100%;margin-bottom:8px">내 정보가 아니에요 (직접 등록)</button>`:''}
       <button class="btn" id="back" style="width:100%">처음으로</button></div>`);
-    root.querySelectorAll('.pick').forEach(b=>b.onclick=()=>stepVerify(list[b.dataset.i],typed));$('#back',root).onclick=()=>stepName('',typed);
+    root.querySelectorAll('.pick:not([disabled])').forEach(b=>b.onclick=()=>stepVerify(list[b.dataset.i],n));
+    $('#back',root).onclick=()=>stepName('',{name:n});const nm=$('#notme',root);if(nm)nm.onclick=()=>stepWalk({name:n});
   };
-  const next=(p,typed)=>{const fill={};if(!p.group&&typed.group)fill.group=typed.group;if(!p.title&&typed.title)fill.title=typed.title;stepSign(p,null,Object.keys(fill).length?fill:undefined)};
-  const stepVerify=(p,typed)=>{
+  const next=p=>(p.group&&p.title)?stepSign(p):stepFill(p);
+  const stepFill=p=>{
+    shell(`<div class="card"><h3>${esc(p.name)}님 정보 입력</h3><div class="sub">서명부에 기재할 정보가 비어 있습니다.</div>
+      <div class="fld"><label>${esc(m.groupLabel)}</label><input id="sfG" autocomplete="off" value="${esc(p.group||'')}"></div>
+      <div class="fld"><label>직명</label><input id="sfT" autocomplete="off" value="${esc(p.title||'')}" placeholder="예: 팀장, 대리, 위원"></div>
+      <div class="btns"><button class="btn" id="back">처음으로</button><button class="btn p" id="ok" style="flex:1">다음</button></div></div>`);
+    $('#back',root).onclick=()=>stepName();
+    $('#ok',root).onclick=()=>{const g=$('#sfG',root).value.trim(),t=$('#sfT',root).value.trim();if(!g){toast(m.groupLabel+'을(를) 입력하세요');return}if(!t){toast('직명을 입력하세요');return}stepSign(p,null,{group:g,title:t})};
+  };
+  const stepVerify=(p,n)=>{
     const k=p.checks&&p.checks[ctx.cp];if(k)return stepDone(p.name,k.at,true);
-    if(!(m.verifyPhone&&p.phone))return next(p,typed);
+    if(!(m.verifyPhone&&p.phone))return next(p);
     shell(`<div class="card"><h3>${esc(p.name)}님 본인 확인</h3><div class="sub">${esc([p.group,p.title].filter(Boolean).join(' · '))}</div>
       <div class="fld"><label>휴대폰 뒷 4자리</label><input class="pin" id="sfP" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off"></div>
-      <div class="btns"><button class="btn" id="back">처음으로</button><button class="btn p" id="ok">확인</button></div></div>`);
+      <div class="btns"><button class="btn" id="back">뒤로</button><button class="btn p" id="ok">확인</button></div></div>`);
     const inp=$('#sfP',root);setTimeout(()=>inp.focus(),50);
-    const go=()=>{if(inp.value===p.phone.slice(-4))next(p,typed);else{inp.classList.add('shake');inp.value='';setTimeout(()=>inp.classList.remove('shake'),400)}};
-    $('#ok',root).onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};$('#back',root).onclick=()=>stepName('',typed);
+    const go=()=>{if(inp.value===p.phone.slice(-4))next(p);else{inp.classList.add('shake');inp.value='';setTimeout(()=>inp.classList.remove('shake'),400)}};
+    $('#ok',root).onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};$('#back',root).onclick=()=>stepName('',{name:n});
   };
   const stepWalk=w=>{
-    shell(`<div class="card"><div class="alert w"><i class="fa-solid fa-circle-info"></i> <b>${esc(w.name)}</b>님은 참석자 명단에 없습니다.<br>아래 정보로 참석자 등록하고 서명하시겠습니까?</div>
-      <dl class="kv"><dt>${esc(m.groupLabel)}</dt><dd>${esc(w.group)}</dd><dt>직명</dt><dd>${esc(w.title)}</dd><dt>성명</dt><dd>${esc(w.name)}</dd></dl>
+    shell(`<div class="card"><div class="alert w"><i class="fa-solid fa-circle-info"></i> <b>${esc(w.name)}</b>님은 참석자 명단에 없습니다.<br>아래 정보를 입력하면 참석자로 등록하고 서명할 수 있습니다.</div>
+      <div class="fld"><label>${esc(m.groupLabel)}</label><input id="sfG" list="sfGl" autocomplete="off" value="${esc(w.group||'')}">${ctx.groups?`<datalist id="sfGl">${ctx.groups().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</div>
+      <div class="fld"><label>직명</label><input id="sfT" autocomplete="off" placeholder="예: 팀장, 대리, 위원" value="${esc(w.title||'')}"></div>
+      <div class="fld"><label>성명</label><input id="sfN2" autocomplete="off" value="${esc(w.name)}"></div>
       <div class="fld"><label>휴대폰 번호 (선택)</label><input id="sfH" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></div>
-      <div class="btns"><button class="btn" id="back">아니오 (수정)</button><button class="btn p" id="ok" style="flex:1">네, 등록하고 서명</button></div></div>`);
-    $('#back',root).onclick=()=>stepName('',w);
-    $('#ok',root).onclick=()=>stepSign(null,{...w,phone:normPhone($('#sfH',root).value)});
+      <div class="btns"><button class="btn" id="back">처음으로</button><button class="btn p" id="ok" style="flex:1">등록하고 서명</button></div></div>`);
+    $('#sfG',root).focus();$('#back',root).onclick=()=>stepName('',{name:w.name});
+    $('#ok',root).onclick=()=>{const g=$('#sfG',root).value.trim(),t=$('#sfT',root).value.trim(),nm=$('#sfN2',root).value.trim();
+      if(!g){toast(m.groupLabel+'을(를) 입력하세요');return}if(!t){toast('직명을 입력하세요');return}if(!nm){toast('성명을 입력하세요');return}
+      stepSign(null,{name:nm,group:g,title:t,phone:normPhone($('#sfH',root).value)})};
   };
   const stepSign=(p,walk,fill)=>{
     const nm=p?p.name:walk.name;
@@ -217,7 +230,6 @@ function selfFlow(root,ctx){
   };
   stepName();
 }
-
 function selfCpId(m){return m.cps.find(c=>c.id===m.selfCp)?m.selfCp:m.cps[0].id}
 
 async function selfInit(eid,f){

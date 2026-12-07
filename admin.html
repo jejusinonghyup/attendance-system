@@ -268,7 +268,15 @@ async function ensureLogin(){
     ov.querySelector('#lgGo').onclick=go;P.onkeydown=e=>{if(e.key==='Enter')go()};
   });
 }
-const pubMeta=m=>({id:m.id,name:m.name,date:m.date||'',place:m.place||'',groupLabel:m.groupLabel,cps:m.cps,verifyPhone:!!m.verifyPhone,allowWalkin:!!m.allowWalkin,selfOpen:m.selfOpen!==false,selfCp:m.selfCp||''});
+const DOW=['일','월','화','수','목','금','토'];
+function whenStr(m){
+  const st=m.start||(m.date?m.date+'T00:00':'');if(!st)return '';
+  const fd=x=>{const d=new Date(x);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}(${DOW[d.getDay()]})`},ft=x=>x.slice(11,16);
+  let out=fd(st)+(m.start?' '+ft(st):'');
+  if(m.start&&m.showEnd&&m.end){out+=' ~ '+(m.end.slice(0,10)===st.slice(0,10)?ft(m.end):fd(m.end)+' '+ft(m.end))}
+  return out;
+}
+const pubMeta=m=>({id:m.id,name:m.name,date:m.date||'',when:whenStr(m),place:m.place||'',groupLabel:m.groupLabel,cps:m.cps,verifyPhone:!!m.verifyPhone,allowWalkin:!!m.allowWalkin,selfOpen:m.selfOpen!==false,selfCp:m.selfCp||''});
 async function connectCloud(cfg){
   const F=(await loadFB(cfg),FB.m);await ensureLogin();S.cloud=true;S.cloudErr='';
   if(FB.evUnsub)FB.evUnsub();
@@ -322,7 +330,7 @@ function needOp(){
 /* ============ 렌더: 헤더 / 탭 ============ */
 function renderHeader(){
   const sel=$('#evSel');const ids=Object.keys(S.events).sort((a,b)=>(S.events[b].createdAt||0)-(S.events[a].createdAt||0));
-  sel.innerHTML=ids.length?ids.map(i=>`<option value="${i}" ${i===S.eid?'selected':''}>${esc(S.events[i].name)}${S.events[i].date?' · '+esc(S.events[i].date):''}</option>`).join(''):'<option>행사 없음</option>';
+  sel.innerHTML=ids.length?ids.map(i=>`<option value="${i}" ${i===S.eid?'selected':''}>${esc(S.events[i].name)}${whenStr(S.events[i])?' · '+esc(whenStr(S.events[i])):''}</option>`).join(''):'<option>행사 없음</option>';
   $('#opName').textContent=S.op||'입력자 지정';
   const p=$('#syncPill');
   if(S.cloudErr){p.className='pill err';p.innerHTML='<i class="fa-solid fa-triangle-exclamation"></i>동기화 오류'}
@@ -548,11 +556,13 @@ function viewAll(){
 /* ============ 행사 만들기/수정 ============ */
 function eventForm(ev,tpl){
   const t=TEMPLATES[tpl||'staff'],isNew=!ev;
-  const v=ev||{name:t.name,date:new Date().toISOString().slice(0,10),groupLabel:t.groupLabel,busLabel:t.busLabel,cps:t.cps.map((n,i)=>({id:'c'+(i+1),name:n})),verifyPhone:t.verifyPhone,allowWalkin:t.allowWalkin,useBus:t.useBus,useSign:t.useSign,size:t.size,vehicles:t.vehicles,place:''};
+  const v=ev||{name:t.name,date:new Date().toISOString().slice(0,10),start:(()=>{const d=new Date();d.setHours(d.getHours()+1,0,0,0);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`})(),end:'',showEnd:false,groupLabel:t.groupLabel,busLabel:t.busLabel,cps:t.cps.map((n,i)=>({id:'c'+(i+1),name:n})),verifyPhone:t.verifyPhone,allowWalkin:t.allowWalkin,useBus:t.useBus,useSign:t.useSign,size:t.size,vehicles:t.vehicles,place:''};
   const q=(id,t,c)=>`<label style="display:flex;gap:8px;align-items:center;font-weight:700;margin-bottom:8px"><input type="checkbox" id="${id}" ${c?'checked':''} style="width:auto"> ${t}</label>`;
   const ov=modal(`<h2>${isNew?'새 행사':'행사 설정'}</h2><div class="sub">행사마다 명단과 출석 기록이 따로 저장됩니다.</div>
    ${isNew?`<div class="cpbar"><b>양식</b>${Object.entries(TEMPLATES).map(([k,x])=>`<button class="chip ${k===(tpl||'staff')?'on':''}" data-tp="${k}">${x.label}</button>`).join('')}</div>`:''}
-   <div class="row2"><div class="fld"><label>행사명</label><input id="evN" value="${esc(v.name)}"></div><div class="fld"><label>날짜</label><input id="evD" type="date" value="${esc(v.date||'')}"></div></div>
+   <div class="row2"><div class="fld"><label>행사명</label><input id="evN" value="${esc(v.name)}"></div><div class="fld"><label>시작 일시</label><input id="evD" type="datetime-local" value="${esc(v.start||(v.date?v.date+'T09:00':''))}"></div></div>
+   <div class="row2"><div class="fld"><label>종료 일시 (선택)</label><input id="evE" type="datetime-local" value="${esc(v.end||'')}"></div>
+    <div class="fld"><label>화면·서명부 표시</label><select id="evSE"><option value="0" ${v.showEnd?'':'selected'}>시작 일시만 표시</option><option value="1" ${v.showEnd?'selected':''}>종료 일시까지 표시</option></select></div></div>
    <div class="row2"><div class="fld"><label>소속 명칭 (영농회 / 부서 …)</label><input id="evG" value="${esc(v.groupLabel)}"></div><div class="fld"><label>이동 명칭 (버스 / 차량 / 조 …)</label><input id="evB" value="${esc(v.busLabel)}"></div></div>
    <div class="fld"><label>체크 단계 (쉼표로 구분, 순서대로)</label><input id="evC" value="${esc(v.cps.map(c=>c.name).join(', '))}"><div style="font-size:11.5px;color:var(--mute);margin-top:4px">예: 집결, 워크숍 참석, 식사 — 단계별로 따로 체크하고 집계합니다.</div></div>
    <div class="fld"><label>장소 (서명 화면·서명부에 표시)</label><input id="evPl" value="${esc(v.place||'')}"></div>
@@ -580,8 +590,10 @@ function eventForm(ev,tpl){
     const names=$('#evC',ov).value.split(',').map(s=>s.trim()).filter(Boolean);if(!names.length){toast('체크 단계를 1개 이상 입력하세요');return}
     const old=isNew?[]:v.cps;let n=old.length;
     const cps=names.map((nm,i)=>{const hit=old.find(c=>c.name===nm)||old[i]&&!names.includes(old[i].name)&&old[i];return hit?{id:hit.id,name:nm}:{id:'c'+(++n+Date.now()%1000),name:nm}});
+    if($('#evSE',ov).value==='1'&&!$('#evE',ov).value){toast('종료 일시까지 표시하려면 종료 일시를 입력하세요');return}
+    if($('#evE',ov).value&&$('#evD',ov).value&&$('#evE',ov).value<$('#evD',ov).value){toast('종료 일시가 시작 일시보다 빠릅니다');return}
     const pw=$('#evP',ov).value;
-    const m={...(isNew?{id:uid(),createdAt:Date.now(),pwHash:''}:v),name,date:$('#evD',ov).value,groupLabel:$('#evG',ov).value.trim()||'소속',busLabel:$('#evB',ov).value.trim()||'버스',cps,verifyPhone:$('#evV',ov).checked,allowWalkin:$('#evW',ov).checked,useBus:$('#evU',ov).checked,useSign:$('#evS',ov).checked,size:$('#evZ',ov).value,vehicles:parseVeh($('#evVeh',ov).value),place:$('#evPl',ov).value.trim()};
+    const m={...(isNew?{id:uid(),createdAt:Date.now(),pwHash:''}:v),name,start:$('#evD',ov).value,end:$('#evE',ov).value,showEnd:$('#evSE',ov).value==='1',date:($('#evD',ov).value||'').slice(0,10),groupLabel:$('#evG',ov).value.trim()||'소속',busLabel:$('#evB',ov).value.trim()||'버스',cps,verifyPhone:$('#evV',ov).checked,allowWalkin:$('#evW',ov).checked,useBus:$('#evU',ov).checked,useSign:$('#evS',ov).checked,size:$('#evZ',ov).value,vehicles:parseVeh($('#evVeh',ov).value),place:$('#evPl',ov).value.trim()};
     if(pw)m.pwHash=await sha(pw);
     if(isNew&&!pw&&!confirm('비밀번호 없이 만들면 해제/삭제가 확인창만으로 가능합니다. 계속할까요?'))return;
     await DB.saveEvent(m);S.eid=m.id;S.cp=m.cps[0].id;subKey=null;if(S.cloud)subscribeEvent();else DB.pull();ov.close();render();toast(isNew?'행사를 만들었습니다. 명단을 가져오세요':'저장했습니다');
@@ -628,7 +640,7 @@ function makeSample(){
   const names=['김민수','이서연','박지훈','최유진','정다은','강현우','조수빈','윤재호','장하늘','임도현','한소희','오준영','서예린','신동욱','권나연','황시우','안지민','송태양','홍가은','문재현'];
   const grp=['기획팀','마케팅팀','여신팀','수신팀','총무팀'];
   return (async()=>{
-    S.op=S.op||'테스트';const m={id:uid(),createdAt:Date.now(),pwHash:await sha('1234'),name:'직원 워크숍(샘플)',date:new Date().toISOString().slice(0,10),groupLabel:'소속',busLabel:'차량/조',cps:[{id:'c1',name:'집결'},{id:'c2',name:'워크숍 참석'}],verifyPhone:false,allowWalkin:false,useBus:true,useSign:true,size:'mid',vehicles:[{name:'1호차',cap:12},{name:'2호차',cap:12}]};
+    S.op=S.op||'테스트';const m={id:uid(),createdAt:Date.now(),pwHash:await sha('1234'),name:'직원 워크숍(샘플)',date:new Date().toISOString().slice(0,10),start:new Date().toISOString().slice(0,10)+'T09:00',end:'',showEnd:false,groupLabel:'소속',busLabel:'차량/조',cps:[{id:'c1',name:'집결'},{id:'c2',name:'워크숍 참석'}],verifyPhone:false,allowWalkin:false,useBus:true,useSign:true,size:'mid',vehicles:[{name:'1호차',cap:12},{name:'2호차',cap:12}]};
     await DB.saveEvent(m);S.eid=m.id;S.cp='c1';subKey=null;if(!S.cloud)DB.pull();
     await DB.putPeople(m.id,names.map((n,i)=>({id:uid()+i,no:i+1,name:n,phone:'010'+String(10000000+i*7919).slice(0,8),group:grp[i%5],title:['팀장','과장','대리','주임','사원'][i%5],bus:i>=16?'':(i%2?'2호차':'1호차'),note:i===3?'물품 보관 요청':i===8?'미탑승(개별 이동)':'',warn:i===3||i===8,checks:{}})));
     render();toast('샘플 행사를 만들었습니다 (관리자 비밀번호: 1234)',3500)})();
@@ -643,7 +655,7 @@ function fakeSig(seed){
 }
 async function makeSampleMeeting(){
   S.op=S.op||'테스트';
-  const m={id:uid(),createdAt:Date.now(),pwHash:await sha('1234'),name:'2026년 12월 정례 운영회의',date:new Date().toISOString().slice(0,10),place:'본점 3층 대회의실',groupLabel:'소속',busLabel:'구분',cps:[{id:'c1',name:'참석'}],verifyPhone:false,allowWalkin:true,useBus:false,useSign:true,size:'small',vehicles:[]};
+  const m={id:uid(),createdAt:Date.now(),pwHash:await sha('1234'),name:'2026년 12월 정례 운영회의',date:new Date().toISOString().slice(0,10),start:new Date().toISOString().slice(0,10)+'T14:00',end:new Date().toISOString().slice(0,10)+'T16:00',showEnd:true,place:'본점 3층 대회의실',groupLabel:'소속',busLabel:'구분',cps:[{id:'c1',name:'참석'}],verifyPhone:false,allowWalkin:true,useBus:false,useSign:true,size:'small',vehicles:[]};
   await DB.saveEvent(m);S.eid=m.id;S.cp='c1';subKey=null;if(!S.cloud)DB.pull();
   const rows=[['조합장','조합장'],['상임이사','이사'],['상임이사','이사'],['감사','감사'],['경영지원부','부장'],['경영지원부','과장'],['신용부','부장'],['신용부','팀장'],['경제부','부장'],['경제부','팀장'],['금융부','부장'],['디지털소통팀','팀장'],['디지털소통팀','대리'],['총무팀','팀장'],['기획팀','과장']];
   const names=['김대홍','이정민','박성호','최영수','정미경','강태준','조은서','윤성진','장민호','임수현','한지원','오세훈','서하윤','신재원','권도윤'];
@@ -663,7 +675,7 @@ function settings(section){
   if(section==='cloud'){
     const saved=(()=>{try{return localStorage.getItem('att_fbcfg')||''}catch{return ''}})();
     body.innerHTML=`<div class="alert ${S.cloud?'i':'w'}">${S.cloud?'<b>실시간 동기화 사용 중</b> — 여러 직원이 각자 휴대폰으로 같은 명단에 체크할 수 있습니다.':'지금은 <b>이 기기에만</b> 저장됩니다. 여러 명이 동시에 체크하려면 Firebase를 연결하세요.'}</div>
-     <div class="fld"><label>Firebase 설정 (firebaseConfig 붙여넣기)</label><textarea id="fbCfg" style="min-height:130px;font-family:monospace;font-size:12px" placeholder='{ apiKey: "AIzaSyBcPLWvDW6r0Kdc_woPvPnquPk0nPO3zM8", authDomain: "attendance-system-229f6.firebaseapp.com", projectId: "attendance-system-229f6", appId: "1:1007828523653:web:df23c53a139a24aa0927ec" }'>${esc(saved)}</textarea></div>
+     <div class="fld"><label>Firebase 설정 (firebaseConfig 붙여넣기)</label><textarea id="fbCfg" style="min-height:130px;font-family:monospace;font-size:12px" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }'>${esc(saved)}</textarea></div>
      <div style="font-size:12px;color:var(--mute);line-height:1.6">연결하면 관리자 로그인(이메일/비밀번호)이 필요합니다. Firebase 콘솔에서 Authentication(이메일/비밀번호)을 켜고 관리자 계정을 만들어 두세요. 보안 규칙은 관리자 이메일만 명단을 읽을 수 있도록 설정합니다. ${S.admin?`<br>로그인: <b>${esc(S.admin)}</b>`:''}</div>
      <div class="btns">${S.cloud?'<button class="btn" id="fbOut">로그아웃</button><button class="btn" id="fbOff">연동 끊기</button>':''}<button class="btn p" id="fbOn">연결</button></div>`;
     $('#fbOn',ov).onclick=async()=>{
@@ -729,48 +741,61 @@ function sigPad(cv){
 /* ctx: {meta,cp,find(name),mark(person,sig),addWalk(name,group,sig),after?} */
 function selfFlow(root,ctx){
   const m=ctx.meta,cpn=m.cps.find(c=>c.id===ctx.cp)?.name||'';
-  const shell=h=>{root.innerHTML=`<div class="sf"><div class="sf-h"><div class="sf-t">${esc(m.name)}</div><div class="sf-s">${esc([m.date,m.place].filter(Boolean).join(' · '))}</div></div>${h}</div>`};
-  const eq=(a,b)=>String(a||'').replace(/\s/g,'')===String(b||'').replace(/\s/g,'');
+  const shell=h=>{root.innerHTML=`<div class="sf"><div class="sf-h"><div class="sf-t">${esc(m.name)}</div><div class="sf-s">${esc([m.when||m.date,m.place].filter(Boolean).join(' · '))}</div></div>${h}</div>`};
   const stepName=(msg='',keep={})=>{
-    shell(`<div class="card"><h3>참석 확인</h3><div class="sub">${esc(m.groupLabel)}, 직명, 성명을 입력한 뒤 서명해 주세요.</div>${msg?`<div class="alert b">${esc(msg)}</div>`:''}
-      <div class="fld"><label>${esc(m.groupLabel)}</label><input id="sfG" list="sfGl" autocomplete="off" value="${esc(keep.group||'')}" style="font-size:17px">${ctx.groups?`<datalist id="sfGl">${ctx.groups().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</div>
-      <div class="fld"><label>직명</label><input id="sfT" autocomplete="off" placeholder="예: 팀장, 대리, 위원" value="${esc(keep.title||'')}" style="font-size:17px"></div>
-      <div class="fld"><label>성명</label><input id="sfN" autocomplete="off" placeholder="홍길동" value="${esc(keep.name||'')}" style="font-size:17px"></div>
-      <button class="btn p" id="sfGo" style="width:100%;padding:14px">다음</button></div>`);
-    const G=$('#sfG',root),T=$('#sfT',root),N=$('#sfN',root);setTimeout(()=>G.focus(),50);
-    const go=async()=>{const g=G.value.trim(),t=T.value.trim(),n=N.value.trim();
-      if(!g){toast(m.groupLabel+'을(를) 입력하세요');G.focus();return}if(!t){toast('직명을 입력하세요');T.focus();return}if(!n){toast('성명을 입력하세요');N.focus();return}
-      const typed={group:g,title:t,name:n};$('#sfGo',root).disabled=true;let list;
-      try{list=await ctx.find(n)}catch(e){return stepName('조회에 실패했습니다. 잠시 후 다시 시도해 주세요.',typed)}
-      if(!list.length)return m.allowWalkin?stepWalk(typed):stepName('명단에서 찾을 수 없습니다. 성명을 확인하거나 담당자에게 문의하세요.',typed);
-      let c=list;if(c.length>1){const a=c.filter(p=>eq(p.group,g));if(a.length)c=a;const b=c.filter(p=>eq(p.title,t));if(b.length)c=b}
-      c.length===1?stepVerify(c[0],typed):stepPick(c,typed)};
-    $('#sfGo',root).onclick=go;G.onkeydown=e=>{if(e.key==='Enter')T.focus()};T.onkeydown=e=>{if(e.key==='Enter')N.focus()};N.onkeydown=e=>{if(e.key==='Enter')go()};
+    shell(`<div class="card"><h3>참석 확인</h3><div class="sub">성명을 입력하면 등록된 정보를 확인할 수 있습니다.</div>${msg?`<div class="alert b">${esc(msg)}</div>`:''}
+      <div class="fld"><label>성명</label><input id="sfN" autocomplete="off" placeholder="홍길동" value="${esc(keep.name||'')}" style="font-size:19px"></div>
+      <button class="btn p" id="sfGo" style="width:100%;padding:14px">확인</button></div>`);
+    const N=$('#sfN',root);setTimeout(()=>N.focus(),50);
+    const go=async()=>{const n=N.value.trim();if(!n){toast('성명을 입력하세요');N.focus();return}$('#sfGo',root).disabled=true;let list;
+      try{list=await ctx.find(n)}catch(e){return stepName('조회에 실패했습니다. 잠시 후 다시 시도해 주세요.',{name:n})}
+      if(!list.length)return m.allowWalkin?stepWalk({name:n}):stepName('명단에서 찾을 수 없습니다. 성명을 확인하거나 담당자에게 문의하세요.',{name:n});
+      stepPick(list,n)};
+    $('#sfGo',root).onclick=go;N.onkeydown=e=>{if(e.key==='Enter')go()};
   };
-  const stepPick=(list,typed)=>{
-    shell(`<div class="card"><h3>${esc(typed.name)}님이 ${list.length}명입니다</h3><div class="sub">본인을 선택해 주세요.</div>
-      ${list.map((p,i)=>`<button class="pick" data-i="${i}">${esc(p.name)}<small>${esc([p.group,p.title,m.verifyPhone?maskPhone(p.phone):''].filter(Boolean).join(' · ')||'정보 없음')}</small></button>`).join('')}
+  const stepPick=(list,n)=>{
+    const one=list.length===1;
+    shell(`<div class="card"><h3>${one?`${esc(n)}님, 본인이 맞습니까?`:`${esc(n)}님이 ${list.length}명 있습니다`}</h3><div class="sub">${one?'아래 정보가 맞으면 서명으로 넘어갑니다.':'본인에 해당하는 항목을 선택해 주세요.'}</div>
+      ${list.map((p,i)=>{const done=p.checks&&p.checks[ctx.cp];return `<button class="pick" data-i="${i}" ${done?'disabled style="opacity:.55"':''}>
+        <span style="font-size:12.5px;color:var(--mute);font-weight:700">${esc(p.group||m.groupLabel+' 미입력')}</span>
+        <span style="display:block;font-size:17px;margin-top:2px">${esc(p.title||'직명 미입력')} · <b>${esc(p.name)}</b></span>
+        ${m.verifyPhone&&p.phone?`<small>${maskPhone(p.phone)}</small>`:''}
+        <small style="color:${done?'var(--ok)':'var(--brand)'};font-weight:800;margin-top:6px">${done?'✓ 이미 참석 처리되었습니다':(one?'네, 맞습니다 → 서명하기':'이 항목 선택 → 서명하기')}</small></button>`}).join('')}
+      ${m.allowWalkin?`<button class="btn" id="notme" style="width:100%;margin-bottom:8px">내 정보가 아니에요 (직접 등록)</button>`:''}
       <button class="btn" id="back" style="width:100%">처음으로</button></div>`);
-    root.querySelectorAll('.pick').forEach(b=>b.onclick=()=>stepVerify(list[b.dataset.i],typed));$('#back',root).onclick=()=>stepName('',typed);
+    root.querySelectorAll('.pick:not([disabled])').forEach(b=>b.onclick=()=>stepVerify(list[b.dataset.i],n));
+    $('#back',root).onclick=()=>stepName('',{name:n});const nm=$('#notme',root);if(nm)nm.onclick=()=>stepWalk({name:n});
   };
-  const next=(p,typed)=>{const fill={};if(!p.group&&typed.group)fill.group=typed.group;if(!p.title&&typed.title)fill.title=typed.title;stepSign(p,null,Object.keys(fill).length?fill:undefined)};
-  const stepVerify=(p,typed)=>{
+  const next=p=>(p.group&&p.title)?stepSign(p):stepFill(p);
+  const stepFill=p=>{
+    shell(`<div class="card"><h3>${esc(p.name)}님 정보 입력</h3><div class="sub">서명부에 기재할 정보가 비어 있습니다.</div>
+      <div class="fld"><label>${esc(m.groupLabel)}</label><input id="sfG" autocomplete="off" value="${esc(p.group||'')}"></div>
+      <div class="fld"><label>직명</label><input id="sfT" autocomplete="off" value="${esc(p.title||'')}" placeholder="예: 팀장, 대리, 위원"></div>
+      <div class="btns"><button class="btn" id="back">처음으로</button><button class="btn p" id="ok" style="flex:1">다음</button></div></div>`);
+    $('#back',root).onclick=()=>stepName();
+    $('#ok',root).onclick=()=>{const g=$('#sfG',root).value.trim(),t=$('#sfT',root).value.trim();if(!g){toast(m.groupLabel+'을(를) 입력하세요');return}if(!t){toast('직명을 입력하세요');return}stepSign(p,null,{group:g,title:t})};
+  };
+  const stepVerify=(p,n)=>{
     const k=p.checks&&p.checks[ctx.cp];if(k)return stepDone(p.name,k.at,true);
-    if(!(m.verifyPhone&&p.phone))return next(p,typed);
+    if(!(m.verifyPhone&&p.phone))return next(p);
     shell(`<div class="card"><h3>${esc(p.name)}님 본인 확인</h3><div class="sub">${esc([p.group,p.title].filter(Boolean).join(' · '))}</div>
       <div class="fld"><label>휴대폰 뒷 4자리</label><input class="pin" id="sfP" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off"></div>
-      <div class="btns"><button class="btn" id="back">처음으로</button><button class="btn p" id="ok">확인</button></div></div>`);
+      <div class="btns"><button class="btn" id="back">뒤로</button><button class="btn p" id="ok">확인</button></div></div>`);
     const inp=$('#sfP',root);setTimeout(()=>inp.focus(),50);
-    const go=()=>{if(inp.value===p.phone.slice(-4))next(p,typed);else{inp.classList.add('shake');inp.value='';setTimeout(()=>inp.classList.remove('shake'),400)}};
-    $('#ok',root).onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};$('#back',root).onclick=()=>stepName('',typed);
+    const go=()=>{if(inp.value===p.phone.slice(-4))next(p);else{inp.classList.add('shake');inp.value='';setTimeout(()=>inp.classList.remove('shake'),400)}};
+    $('#ok',root).onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};$('#back',root).onclick=()=>stepName('',{name:n});
   };
   const stepWalk=w=>{
-    shell(`<div class="card"><div class="alert w"><i class="fa-solid fa-circle-info"></i> <b>${esc(w.name)}</b>님은 참석자 명단에 없습니다.<br>아래 정보로 참석자 등록하고 서명하시겠습니까?</div>
-      <dl class="kv"><dt>${esc(m.groupLabel)}</dt><dd>${esc(w.group)}</dd><dt>직명</dt><dd>${esc(w.title)}</dd><dt>성명</dt><dd>${esc(w.name)}</dd></dl>
+    shell(`<div class="card"><div class="alert w"><i class="fa-solid fa-circle-info"></i> <b>${esc(w.name)}</b>님은 참석자 명단에 없습니다.<br>아래 정보를 입력하면 참석자로 등록하고 서명할 수 있습니다.</div>
+      <div class="fld"><label>${esc(m.groupLabel)}</label><input id="sfG" list="sfGl" autocomplete="off" value="${esc(w.group||'')}">${ctx.groups?`<datalist id="sfGl">${ctx.groups().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</div>
+      <div class="fld"><label>직명</label><input id="sfT" autocomplete="off" placeholder="예: 팀장, 대리, 위원" value="${esc(w.title||'')}"></div>
+      <div class="fld"><label>성명</label><input id="sfN2" autocomplete="off" value="${esc(w.name)}"></div>
       <div class="fld"><label>휴대폰 번호 (선택)</label><input id="sfH" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></div>
-      <div class="btns"><button class="btn" id="back">아니오 (수정)</button><button class="btn p" id="ok" style="flex:1">네, 등록하고 서명</button></div></div>`);
-    $('#back',root).onclick=()=>stepName('',w);
-    $('#ok',root).onclick=()=>stepSign(null,{...w,phone:normPhone($('#sfH',root).value)});
+      <div class="btns"><button class="btn" id="back">처음으로</button><button class="btn p" id="ok" style="flex:1">등록하고 서명</button></div></div>`);
+    $('#sfG',root).focus();$('#back',root).onclick=()=>stepName('',{name:w.name});
+    $('#ok',root).onclick=()=>{const g=$('#sfG',root).value.trim(),t=$('#sfT',root).value.trim(),nm=$('#sfN2',root).value.trim();
+      if(!g){toast(m.groupLabel+'을(를) 입력하세요');return}if(!t){toast('직명을 입력하세요');return}if(!nm){toast('성명을 입력하세요');return}
+      stepSign(null,{name:nm,group:g,title:t,phone:normPhone($('#sfH',root).value)})};
   };
   const stepSign=(p,walk,fill)=>{
     const nm=p?p.name:walk.name;
@@ -794,7 +819,7 @@ function selfFlow(root,ctx){
 function selfCpId(m){return m.cps.find(c=>c.id===m.selfCp)?m.selfCp:m.cps[0].id}
 function localCtx(m,after){
   const cp=selfCpId(m);
-  return{meta:m,cp,after,groups:()=>uniq('group'),find:async n=>S.people.filter(p=>p.name===n),
+  return{meta:{...m,when:whenStr(m)},cp,after,groups:()=>uniq('group'),find:async n=>S.people.filter(p=>p.name===n),
     mark:async(p,sig,fill)=>{if(fill)await DB.patchPerson(p.id,fill);await DB.setCheck(p.id,cp,{by:'본인',at:Date.now(),sig,self:true});await DB.log({action:'check',pid:p.id,pname:p.name,cp:cpName(cp),by:'본인(서명)'})},
     addWalk:async(name,group,sig,phone,title)=>{const np={id:uid(),no:Math.max(0,...S.people.map(x=>x.no||0))+1,name,phone:phone||'',group,title:title||'',bus:'',note:'현장 등록',warn:false,checks:{[cp]:{by:'본인',at:Date.now(),sig,self:true}}};await DB.putPeople(S.eid,[np]);await DB.log({action:'add',pid:np.id,pname:name,detail:'서명 현장 등록',cp:cpName(cp),by:'본인(서명)'})}};
 }
@@ -814,6 +839,7 @@ function qrModal(){
   if(url&&window.qrcode){try{const q=qrcode(0,'L');q.addData(url);q.make();svg=q.createSvgTag({cellSize:6,margin:2,scalable:true})}catch{}}
   const ov=modal(`<h2><i class="fa-solid fa-qrcode c-brand"></i> QR 서명 · 서명부</h2><div class="sub">${esc(m.name)}</div>
    ${S.cloud?`<div class="qrbox">${svg||'<div class="empty">QR 라이브러리를 불러오지 못했습니다. 아래 링크를 공유하세요.</div>'}</div>
+    <div class="btns" style="justify-content:flex-start;margin:-2px 0 12px"><button class="btn sm p" id="pPng"><i class="fa-solid fa-image"></i> QR 안내문 이미지(PNG)</button><button class="btn sm" id="pPdf"><i class="fa-solid fa-file-pdf"></i> QR 안내문 PDF</button></div>
     <div class="fld"><label>서명 링크</label><div style="display:flex;gap:6px"><input id="qrU" readonly value="${esc(url)}"><button class="btn sm" id="cp">복사</button></div></div>
     ${m.cps.length>1?`<div class="fld"><label>QR로 체크할 단계</label><select id="qrC">${m.cps.map(c=>`<option value="${c.id}" ${c.id===selfCpId(m)?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>`:''}
     <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin-bottom:6px"><input type="checkbox" id="qrO" ${open?'checked':''} style="width:auto"> QR 서명 받는 중 (끄면 참석자 화면이 마감됩니다)</label>`
@@ -825,16 +851,38 @@ function qrModal(){
   $('#qrW',ov).onchange=async e=>{if(!(await needOp()))return;await DB.saveEvent({...meta(),allowWalkin:e.target.checked});toast(e.target.checked?'현장 등록 허용':'현장 등록 불가')};
   $('#cl',ov).onclick=()=>ov.close();$('#kio',ov).onclick=async()=>{if(!(await needOp()))return;ov.close();kiosk()};$('#prt',ov).onclick=()=>printSheet($('#pdfOnly',ov).checked);$('#pdf',ov).onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await downloadPdf($('#pdfOnly',ov).checked)}finally{b.disabled=false}};
   if(S.cloud){
+    $('#pPng',ov).onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await posterPng()}finally{b.disabled=false}};$('#pPdf',ov).onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await posterPdf()}finally{b.disabled=false}};
     $('#cp',ov).onclick=async()=>{try{await navigator.clipboard.writeText(url);toast('링크를 복사했습니다')}catch{$('#qrU',ov).select();toast('선택된 링크를 복사하세요')}};
     $('#qrO',ov).onchange=async e=>{if(!(await needOp()))return;await DB.saveEvent({...meta(),selfOpen:e.target.checked});toast(e.target.checked?'서명 받는 중':'서명 마감')};
     const c=$('#qrC',ov);if(c)c.onchange=async()=>{await DB.saveEvent({...meta(),selfCp:c.value});toast('저장했습니다')};
   }
 }
+
+async function makePoster(){
+  const m=meta(),url=selfUrl();
+  if(!url){toast('실시간 연동(Firebase) 후 만들 수 있습니다',3500);return null}
+  if(!window.qrcode||!window.html2canvas){toast('QR/이미지 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요',4500);return null}
+  const q=qrcode(0,'L');q.addData(url);q.make();const cnt=q.getModuleCount(),cell=Math.max(4,Math.floor(720/(cnt+4))),size=(cnt+4)*cell,img=q.createDataURL(cell,2*cell);
+  const when=whenStr(m),host=document.createElement('div');
+  host.style.cssText='position:fixed;left:-10000px;top:0;width:1240px;height:1754px;background:#fff;font-family:Pretendard,"Malgun Gothic",sans-serif;color:#0f172a;display:flex;flex-direction:column;align-items:center;box-sizing:border-box';
+  const step=(n,t)=>`<div style="flex:1;border:4px solid #e2e8f0;border-radius:28px;padding:34px 20px;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:#0284c7;color:#fff;font-size:34px;font-weight:900;line-height:64px;margin:0 auto 16px">${n}</div><div style="font-size:30px;font-weight:800;line-height:1.4">${t}</div></div>`;
+  host.innerHTML=`<div style="width:100%;background:#0f172a;color:#fff;padding:80px 80px 70px;box-sizing:border-box;text-align:center"><div style="font-size:36px;font-weight:700;color:#7dd3fc;letter-spacing:6px">${useSign()?'참석 확인 · 서명':'참석 확인'}</div><div style="font-size:${m.name.length>18?64:84}px;font-weight:900;margin-top:24px;line-height:1.25;word-break:keep-all">${esc(m.name)}</div></div>
+   <div style="margin-top:52px;font-size:40px;font-weight:700;text-align:center;line-height:1.7">${when?esc(when):''}${when&&m.place?'<br>':''}${m.place?esc(m.place):''}</div>
+   <div style="margin-top:50px;padding:34px;border:8px solid #0f172a;border-radius:40px;background:#fff"><img id="pqr" src="${img}" style="width:${size}px;height:${size}px;display:block;image-rendering:pixelated"></div>
+   <div style="margin-top:54px;font-size:46px;font-weight:900">휴대폰 카메라로 QR을 스캔하세요</div>
+   <div style="display:flex;gap:26px;width:1040px;margin-top:44px">${step(1,'성명을<br>입력')}${step(2,'등록된 정보<br>확인')}${step(3,useSign()?'화면에<br>서명':'참석<br>등록')}</div>
+   <div style="margin-top:auto;margin-bottom:56px;font-size:28px;color:#64748b;font-weight:600">"참석 확인 완료"가 표시되면 끝입니다</div>`;
+  document.body.appendChild(host);
+  try{const im=host.querySelector('#pqr');if(!im.complete)await new Promise(r=>{im.onload=im.onerror=r});if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+    return await html2canvas(host,{scale:1,backgroundColor:'#fff',useCORS:true})}finally{host.remove()}
+}
+async function posterPng(){const c=await makePoster();if(!c)return;const m=meta();c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${m.name}_참석QR안내문.png`;a.click();toast('QR 안내문을 저장했습니다')},'image/png')}
+async function posterPdf(){const c=await makePoster();if(!c)return;if(!window.jspdf){toast('PDF 라이브러리를 불러오지 못했습니다',4000);return}const m=meta(),d=new window.jspdf.jsPDF({unit:'mm',format:'a4'});d.addImage(c.toDataURL('image/jpeg',.95),'JPEG',0,0,210,297);d.save(`${m.name}_참석QR안내문.pdf`);toast('QR 안내문 PDF를 저장했습니다')}
 function printSheet(only){
   const m=meta();if(!m)return;const cp=selfCpId(m),cpn=cpName(cp);
   const rows=S.people.filter(p=>!only||(p.checks&&p.checks[cp])).map(p=>{const k=p.checks&&p.checks[cp];return `<tr><td>${p.no??''}</td><td>${esc(p.group||'')}</td><td>${esc(p.title||'')}</td><td><b>${esc(p.name)}</b></td><td class="sg">${useSign()?(k&&k.sig?`<img src="${k.sig}">`:(k?'(체크)':'')):(k?fmt(k.at):'')}</td></tr>`}).join('');
   const w=window.open('','_blank');if(!w){toast('팝업이 차단되었습니다. 팝업을 허용해 주세요');return}
-  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(m.name)} ${useSign()?'서명부':'명부'}</title><style>body{font-family:'Malgun Gothic',sans-serif;padding:24px;color:#111}h1{text-align:center;margin:0 0 6px}p{text-align:center;margin:0 0 16px;color:#444}table{width:100%;border-collapse:collapse}th,td{border:1px solid #444;padding:6px 8px;text-align:center;font-size:13px}th{background:#eee}td.sg{height:46px;width:36%}td.sg img{height:40px}@media print{body{padding:0}tr{page-break-inside:avoid}}</style></head><body><h1>${esc(m.name)} 참석자 ${useSign()?'서명부':'명부'}</h1><p>${esc([m.date,m.place,cpn].filter(Boolean).join(' · '))} · 참석 ${S.people.filter(p=>p.checks&&p.checks[cp]).length}/${S.people.length}명</p><table><thead><tr><th>순번</th><th>${esc(m.groupLabel)}</th><th>직명</th><th>성명</th><th>${useSign()?'서명':'참석 시각'}</th></tr></thead><tbody>${rows}</tbody></table><script>setTimeout(function(){print()},400)<\/script></body></html>`);w.document.close();
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(m.name)} ${useSign()?'서명부':'명부'}</title><style>body{font-family:'Malgun Gothic',sans-serif;padding:24px;color:#111}h1{text-align:center;margin:0 0 6px}p{text-align:center;margin:0 0 16px;color:#444}table{width:100%;border-collapse:collapse}th,td{border:1px solid #444;padding:6px 8px;text-align:center;font-size:13px}th{background:#eee}td.sg{height:46px;width:36%}td.sg img{height:40px}@media print{body{padding:0}tr{page-break-inside:avoid}}</style></head><body><h1>${esc(m.name)} 참석자 ${useSign()?'서명부':'명부'}</h1><p>${esc([whenStr(m),m.place,cpn].filter(Boolean).join(' · '))} · 참석 ${S.people.filter(p=>p.checks&&p.checks[cp]).length}/${S.people.length}명</p><table><thead><tr><th>순번</th><th>${esc(m.groupLabel)}</th><th>직명</th><th>성명</th><th>${useSign()?'서명':'참석 시각'}</th></tr></thead><tbody>${rows}</tbody></table><script>setTimeout(function(){print()},400)<\/script></body></html>`);w.document.close();
 }
 
 async function downloadPdf(only){
@@ -851,7 +899,7 @@ async function downloadPdf(only){
     const host=document.createElement('div');
     host.style.cssText='position:fixed;left:-10000px;top:0;width:794px;height:1123px;background:#fff;padding:48px 44px;box-sizing:border-box;font-family:Pretendard,"Malgun Gothic",sans-serif;color:#111';
     host.innerHTML=`<div style="text-align:center;font-size:24px;font-weight:900;margin-bottom:6px">${esc(m.name)} 참석자 ${useSign()?'서명부':'명부'}</div>
-      <div style="text-align:center;color:#444;font-size:13px;margin-bottom:18px">${esc([m.date,m.place,cpn].filter(Boolean).join(' · '))} · 참석 ${att}/${S.people.length}명</div>
+      <div style="text-align:center;color:#444;font-size:13px;margin-bottom:18px">${esc([whenStr(m),m.place,cpn].filter(Boolean).join(' · '))} · 참석 ${att}/${S.people.length}명</div>
       <table style="width:100%;border-collapse:collapse;font-size:13px;text-align:center"><thead><tr>${['순번',m.groupLabel,'직명','성명',useSign()?'서명':'참석 시각'].map(h=>`<th style="border:1px solid #444;background:#eee;padding:8px 4px">${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${rows}</tbody></table>
       <div style="position:absolute;bottom:26px;left:0;right:0;text-align:center;font-size:11px;color:#777">${i+1} / ${pages}</div>`;
