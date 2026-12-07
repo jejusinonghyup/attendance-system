@@ -154,7 +154,14 @@ body.locked header,body.locked nav,body.locked main{visibility:hidden}
 <script>
 /* 관리자 페이지 고정 연결 설정 — 비밀키가 아닙니다. 접근은 로그인 + Firestore 보안 규칙으로 막습니다.
    예: {apiKey:"...",authDomain:"...",projectId:"...",storageBucket:"...",messagingSenderId:"...",appId:"..."} */
-const EMBEDDED_CONFIG=null;
+const EMBEDDED_CONFIG={
+  apiKey: "AIzaSyBcPLWvDW6r0Kdc_woPvPnquPk0nPO3zM8",
+  authDomain: "attendance-system-229f6.firebaseapp.com",
+  projectId: "attendance-system-229f6",
+  storageBucket: "attendance-system-229f6.firebasestorage.app",
+  messagingSenderId: "1007828523653",
+  appId: "1:1007828523653:web:df23c53a139a24aa0927ec"
+};
 /* ============ 유틸 ============ */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -675,7 +682,7 @@ function settings(section){
   if(section==='cloud'){
     const saved=(()=>{try{return localStorage.getItem('att_fbcfg')||''}catch{return ''}})();
     body.innerHTML=`<div class="alert ${S.cloud?'i':'w'}">${S.cloud?'<b>실시간 동기화 사용 중</b> — 여러 직원이 각자 휴대폰으로 같은 명단에 체크할 수 있습니다.':'지금은 <b>이 기기에만</b> 저장됩니다. 여러 명이 동시에 체크하려면 Firebase를 연결하세요.'}</div>
-     <div class="fld"><label>Firebase 설정 (firebaseConfig 붙여넣기)</label><textarea id="fbCfg" style="min-height:130px;font-family:monospace;font-size:12px" placeholder='{ apiKey: "AIzaSyBcPLWvDW6r0Kdc_woPvPnquPk0nPO3zM8", authDomain: "attendance-system-229f6.firebaseapp.com", projectId: "attendance-system-229f6", appId: "1:1007828523653:web:df23c53a139a24aa0927ec" }'>${esc(saved)}</textarea></div>
+     <div class="fld"><label>Firebase 설정 (firebaseConfig 붙여넣기)</label><textarea id="fbCfg" style="min-height:130px;font-family:monospace;font-size:12px" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }'>${esc(saved)}</textarea></div>
      <div style="font-size:12px;color:var(--mute);line-height:1.6">연결하면 관리자 로그인(이메일/비밀번호)이 필요합니다. Firebase 콘솔에서 Authentication(이메일/비밀번호)을 켜고 관리자 계정을 만들어 두세요. 보안 규칙은 관리자 이메일만 명단을 읽을 수 있도록 설정합니다. ${S.admin?`<br>로그인: <b>${esc(S.admin)}</b>`:''}</div>
      <div class="btns">${S.cloud?'<button class="btn" id="fbOut">로그아웃</button><button class="btn" id="fbOff">연동 끊기</button>':''}<button class="btn p" id="fbOn">연결</button></div>`;
     $('#fbOn',ov).onclick=async()=>{
@@ -928,7 +935,11 @@ $('#xlBtn').onclick=exportXlsx;$('#qrBtn').onclick=qrModal;$('#setBtn').onclick=
     document.body.classList.add('locked');
     try{await connectCloud(EMBEDDED_CONFIG);cloudOk=true;document.body.classList.remove('locked')}
     catch(e){document.body.classList.remove('locked');document.querySelector('header').style.display='none';document.querySelector('nav').style.display='none';$('#main').innerHTML='<div class="card empty" style="margin-top:40px"><h3>연결할 수 없습니다</h3>네트워크를 확인한 뒤 새로고침 해 주세요.</div>';return}
-  }else
+  }else if(!/[?&]local=1/.test(location.search)){
+    document.querySelector('header').style.display='none';document.querySelector('nav').style.display='none';
+    $('#main').innerHTML='<div class="card empty" style="margin-top:40px"><h3>🔒 관리자 설정이 필요합니다</h3>이 페이지는 Firebase 설정이 연결되어야 열립니다.<br>admin.html의 EMBEDDED_CONFIG에 설정을 입력해 주세요.</div>';
+    document.body.classList.remove('locked');return}
+  else
   try{if(localStorage.getItem('att_cloud')==='1'){const txt=localStorage.getItem('att_fbcfg')||'',cfg={};[...txt.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g)].forEach(x=>cfg[x[1]]=x[2]);if(cfg.apiKey){await connectCloud(cfg);cloudOk=true}}}catch(e){S.cloud=false;S.cloudErr='';toast('클라우드 연결 실패 — 로컬 모드로 시작합니다',3500)}
   if(!cloudOk){if(!L.d.events[S.eid])S.eid=Object.keys(L.d.events).sort((a,b)=>(L.d.events[b].meta.createdAt||0)-(L.d.events[a].meta.createdAt||0))[0]||null;DB.pull()}
   document.body.classList.remove('locked');
