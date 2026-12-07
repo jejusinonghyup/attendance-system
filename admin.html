@@ -122,6 +122,7 @@ code{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-size:12px}
 .sigbox canvas{display:block;width:100%;height:190px;touch-action:none;border-radius:10px}
 .sigbox .hint{position:absolute;inset:0;display:grid;place-items:center;color:#cbd5e1;font-weight:800;font-size:22px;pointer-events:none}
 .pick{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:13px 14px;margin-bottom:8px;font-weight:700}
+.pickc{border:1px solid var(--line);background:#fff;border-radius:14px;padding:14px;margin-bottom:12px}.pickc-i{padding:2px 2px 0}.pickc-done{margin-top:10px;text-align:center;color:var(--ok);font-weight:800;padding:12px;background:#f0faf4;border-radius:10px}
 .pick small{display:block;color:var(--mute);font-weight:600;margin-top:2px}
 .okmark{width:76px;height:76px;border-radius:50%;background:var(--ok-soft);color:var(--ok);display:grid;place-items:center;font-size:36px;margin:10px auto 14px}
 .kiosk{position:fixed;inset:0;background:var(--bg);z-index:90;overflow:auto;padding:24px 16px}
@@ -751,7 +752,7 @@ function selfFlow(root,ctx){
   const shell=h=>{root.innerHTML=`<div class="sf"><div class="sf-h"><div class="sf-t">${esc(m.name)}</div><div class="sf-s">${esc([m.when||m.date,m.place].filter(Boolean).join(' · '))}</div></div>${h}</div>`};
   const stepName=(msg='',keep={})=>{
     shell(`<div class="card"><h3>참석 확인</h3><div class="sub">성명을 입력하면 등록된 정보를 확인할 수 있습니다.</div>${msg?`<div class="alert b">${esc(msg)}</div>`:''}
-      <div class="fld"><label>성명</label><input id="sfN" autocomplete="off" placeholder="홍길동" value="${esc(keep.name||'')}" style="font-size:19px"></div>
+      <div class="fld"><label>성명</label><input id="sfN" autocomplete="off" value="${esc(keep.name||'')}" style="font-size:19px"></div>
       <button class="btn p" id="sfGo" style="width:100%;padding:14px">확인</button></div>`);
     const N=$('#sfN',root);setTimeout(()=>N.focus(),50);
     const go=async()=>{const n=N.value.trim();if(!n){toast('성명을 입력하세요');N.focus();return}$('#sfGo',root).disabled=true;let list;
@@ -763,14 +764,14 @@ function selfFlow(root,ctx){
   const stepPick=(list,n)=>{
     const one=list.length===1;
     shell(`<div class="card"><h3>${one?`${esc(n)}님, 본인이 맞습니까?`:`${esc(n)}님이 ${list.length}명 있습니다`}</h3><div class="sub">${one?'아래 정보가 맞으면 서명으로 넘어갑니다.':'본인에 해당하는 항목을 선택해 주세요.'}</div>
-      ${list.map((p,i)=>{const done=p.checks&&p.checks[ctx.cp];return `<button class="pick" data-i="${i}" ${done?'disabled style="opacity:.55"':''}>
-        <span style="font-size:12.5px;color:var(--mute);font-weight:700">${esc(p.group||m.groupLabel+' 미입력')}</span>
-        <span style="display:block;font-size:17px;margin-top:2px">${esc(p.title||'직명 미입력')} · <b>${esc(p.name)}</b></span>
-        ${m.verifyPhone&&p.phone?`<small>${maskPhone(p.phone)}</small>`:''}
-        <small style="color:${done?'var(--ok)':'var(--brand)'};font-weight:800;margin-top:6px">${done?'✓ 이미 참석 처리되었습니다':(one?'네, 맞습니다 → 서명하기':'이 항목 선택 → 서명하기')}</small></button>`}).join('')}
+      ${list.map((p,i)=>{const done=p.checks&&p.checks[ctx.cp];return `<div class="pickc">
+        <div class="pickc-i"><span style="font-size:13px;color:var(--mute);font-weight:700">${esc(p.group||m.groupLabel+' 미입력')}</span>
+        <span style="display:block;font-size:20px;margin-top:3px">${esc(p.title||'직명 미입력')} · <b>${esc(p.name)}</b></span>
+        ${m.verifyPhone&&p.phone?`<small style="display:block;color:var(--mute);margin-top:3px">${maskPhone(p.phone)}</small>`:''}</div>
+        ${done?`<div class="pickc-done">✓ 이미 참석 처리되었습니다</div>`:`<button class="btn p pickgo" data-i="${i}" style="width:100%;padding:16px;font-size:18px;font-weight:800;margin-top:10px">${one?'네, 맞습니다 · 서명하러 가기':'이 분이 맞습니다 · 서명하기'}</button>`}</div>`}).join('')}
       ${m.allowWalkin?`<button class="btn" id="notme" style="width:100%;margin-bottom:8px">내 정보가 아니에요 (직접 등록)</button>`:''}
       <button class="btn" id="back" style="width:100%">처음으로</button></div>`);
-    root.querySelectorAll('.pick:not([disabled])').forEach(b=>b.onclick=()=>stepVerify(list[b.dataset.i],n));
+    root.querySelectorAll(".pickgo").forEach(b=>b.onclick=()=>stepVerify(list[b.dataset.i],n));
     $('#back',root).onclick=()=>stepName('',{name:n});const nm=$('#notme',root);if(nm)nm.onclick=()=>stepWalk({name:n});
   };
   const next=p=>(p.group&&p.title)?stepSign(p):stepFill(p);
