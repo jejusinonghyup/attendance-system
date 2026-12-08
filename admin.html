@@ -119,6 +119,7 @@ code{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-size:12px}
 .sf{max-width:480px;margin:0 auto;padding:6px 0}
 .sf-h{text-align:center;margin:8px 0 16px}.sf-t{font-size:21px;font-weight:900}.sf-s{color:var(--mute);font-size:13px;margin-top:3px}
 .sigbox{border:2px dashed #94a3b8;border-radius:12px;background:#fff;position:relative}
+@media (prefers-color-scheme: dark){.sigbox{background:#0f172a;border-color:#64748b}.sigbox .hint{color:#475569}}
 .sigbox canvas{display:block;width:100%;height:190px;touch-action:none;border-radius:10px}
 .sigbox .hint{position:absolute;inset:0;display:grid;place-items:center;color:#cbd5e1;font-weight:800;font-size:22px;pointer-events:none}
 .pick{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:13px 14px;margin-bottom:8px;font-weight:700}
@@ -736,15 +737,23 @@ function settings(section){
 /* ============ 서명 · QR ============ */
 function viewSig(src){const ov=modal(`<img src="${src}" style="width:100%;border:1px solid var(--line);border-radius:10px"><div class="btns"><button class="btn" id="c">닫기</button></div>`);$('#c',ov).onclick=()=>ov.close()}
 function sigPad(cv){
-  const c=cv.getContext('2d'),r=window.devicePixelRatio||1;
-  cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;c.scale(r,r);c.lineWidth=2.6;c.lineCap='round';c.lineJoin='round';c.strokeStyle='#0f172a';
-  let on=false,last=null,n=0;const pos=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
-  const hint=cv.parentElement.querySelector('.hint');
-  cv.addEventListener('pointerdown',e=>{e.preventDefault();on=true;last=pos(e);cv.setPointerCapture(e.pointerId);c.beginPath();c.moveTo(...last);c.lineTo(last[0]+.1,last[1]+.1);c.stroke();if(hint)hint.style.display='none'});
-  cv.addEventListener('pointermove',e=>{if(!on)return;const q=pos(e);c.beginPath();c.moveTo(...last);c.lineTo(...q);c.stroke();last=q;n++});
-  ['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>on=false));
-  return{clear(){c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);c.restore();n=0;if(hint)hint.style.display=''},empty:()=>n<8,
-    data(){const w=420,h=Math.round(w*cv.height/cv.width),o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(cv,0,0,w,h);return o.toDataURL('image/jpeg',.8)}};
+  const c=cv.getContext('2d'),r=window.devicePixelRatio||1,box=cv.parentElement;
+  cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;
+  const strokes=[];let cur=null,on=false,n=0;
+  /* 배경 밝기를 보고 펜 색 결정: 어두우면 흰색, 밝으면 검정 (다크모드·강제 다크모드 모두 대응) */
+  const bgDark=()=>{let el=box;while(el){const m=(getComputedStyle(el).backgroundColor||'').match(/[\d.]+/g);if(m&&(m.length<4||+m[3]>0.05)){return (0.299*m[0]+0.587*m[1]+0.114*m[2])<128}el=el.parentElement}return false};
+  const pos=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+  const paint=(ctx,sc,ink)=>{ctx.save();ctx.scale(sc,sc);ctx.lineWidth=2.6;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;
+    strokes.forEach(s=>{ctx.beginPath();ctx.moveTo(s[0][0],s[0][1]);if(s.length===1)ctx.lineTo(s[0][0]+.1,s[0][1]+.1);for(let i=1;i<s.length;i++)ctx.lineTo(s[i][0],s[i][1]);ctx.stroke()});ctx.restore()};
+  const redraw=()=>{c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);paint(c,r,bgDark()?'#ffffff':'#0f172a')};
+  const hint=box.querySelector('.hint');
+  cv.addEventListener('pointerdown',e=>{e.preventDefault();on=true;cv.setPointerCapture(e.pointerId);cur=[pos(e)];strokes.push(cur);redraw();if(hint)hint.style.display='none'});
+  cv.addEventListener('pointermove',e=>{if(!on||!cur)return;cur.push(pos(e));n++;redraw()});
+  ['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>{on=false;cur=null}));
+  try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redraw)}catch(_){}
+  return{clear(){strokes.length=0;n=0;redraw();if(hint)hint.style.display=''},empty:()=>n<8,
+    /* 저장 이미지는 항상 흰 바탕 + 검정 펜 (서명부 출력용) */
+    data(){const w=420,h=Math.round(w*cv.height/cv.width),o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);paint(x,w/cv.clientWidth,'#0f172a');return o.toDataURL('image/jpeg',.8)}};
 }
 /* ctx: {meta,cp,find(name),mark(person,sig),addWalk(name,group,sig),after?} */
 function selfFlow(root,ctx){
