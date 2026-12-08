@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>행사 참석 관리 · 관리자</title><meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -11,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
-:root{--ink:#0f172a;--ink2:#334155;--mute:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff;--brand:#0284c7;--brand-soft:#e0f2fe;--ok:#16a34a;--ok-soft:#dcfce7;--warn:#d97706;--warn-soft:#fef3c7;--bad:#dc2626;--bad-soft:#fee2e2}
+:root{color-scheme:light;--ink:#0f172a;--ink2:#334155;--mute:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff;--brand:#0284c7;--brand-soft:#e0f2fe;--ok:#16a34a;--ok-soft:#dcfce7;--warn:#d97706;--warn-soft:#fef3c7;--bad:#dc2626;--bad-soft:#fee2e2}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{font-family:Pretendard,-apple-system,"Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;-webkit-text-size-adjust:100%}
@@ -739,19 +740,19 @@ function viewSig(src){const ov=modal(`<img src="${src}" style="width:100%;border
 function sigPad(cv){
   const c=cv.getContext('2d'),r=window.devicePixelRatio||1,box=cv.parentElement;
   cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;
-  const strokes=[];let cur=null,on=false,n=0;
+  const strokes=[];let cur=null,on=false,n=0,force=null;
   /* 배경 밝기를 보고 펜 색 결정: 어두우면 흰색, 밝으면 검정 (다크모드·강제 다크모드 모두 대응) */
   const bgDark=()=>{let el=box;while(el){const m=(getComputedStyle(el).backgroundColor||'').match(/[\d.]+/g);if(m&&(m.length<4||+m[3]>0.05)){return (0.299*m[0]+0.587*m[1]+0.114*m[2])<128}el=el.parentElement}return false};
   const pos=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
   const paint=(ctx,sc,ink)=>{ctx.save();ctx.scale(sc,sc);ctx.lineWidth=2.6;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;
     strokes.forEach(s=>{ctx.beginPath();ctx.moveTo(s[0][0],s[0][1]);if(s.length===1)ctx.lineTo(s[0][0]+.1,s[0][1]+.1);for(let i=1;i<s.length;i++)ctx.lineTo(s[i][0],s[i][1]);ctx.stroke()});ctx.restore()};
-  const redraw=()=>{c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);paint(c,r,bgDark()?'#ffffff':'#0f172a')};
+  const redraw=()=>{c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);paint(c,r,force||(bgDark()?'#ffffff':'#0f172a'))};
   const hint=box.querySelector('.hint');
   cv.addEventListener('pointerdown',e=>{e.preventDefault();on=true;cv.setPointerCapture(e.pointerId);cur=[pos(e)];strokes.push(cur);redraw();if(hint)hint.style.display='none'});
   cv.addEventListener('pointermove',e=>{if(!on||!cur)return;cur.push(pos(e));n++;redraw()});
   ['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>{on=false;cur=null}));
   try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redraw)}catch(_){}
-  return{clear(){strokes.length=0;n=0;redraw();if(hint)hint.style.display=''},empty:()=>n<8,
+  return{toggle(){const cur_=force||(bgDark()?'#ffffff':'#0f172a');force=cur_==='#ffffff'?'#0f172a':'#ffffff';redraw();return force==='#ffffff'},clear(){strokes.length=0;n=0;redraw();if(hint)hint.style.display=''},empty:()=>n<8,
     /* 저장 이미지는 항상 흰 바탕 + 검정 펜 (서명부 출력용) */
     data(){const w=420,h=Math.round(w*cv.height/cv.width),o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);paint(x,w/cv.clientWidth,'#0f172a');return o.toDataURL('image/jpeg',.8)}};
 }
@@ -818,8 +819,9 @@ function selfFlow(root,ctx){
     const nm=p?p.name:walk.name;
     shell(`<div class="card"><h3>${esc(nm)}님, 서명해 주세요</h3><div class="sub">아래 칸에 손가락으로 서명합니다.</div>
       <div class="sigbox"><canvas id="cv"></canvas><div class="hint">여기에 서명</div></div>
-      <div class="btns"><button class="btn" id="clr">다시 쓰기</button><button class="btn p" id="sub" style="flex:1">제출</button></div></div>`);
-    const pad=sigPad($('#cv',root));$('#clr',root).onclick=()=>pad.clear();
+      <div class="btns"><button class="btn" id="clr">다시 쓰기</button><button class="btn p" id="sub" style="flex:1">제출</button></div>
+      <button class="btn" id="pen" style="width:100%;margin-top:8px">🖊 펜 색 바꾸기 (검정 ↔ 흰색)</button><div class="sub" style="margin-top:6px;text-align:center">서명이 잘 안 보이면 펜 색을 바꿔 보세요. 제출되는 서명은 항상 흰 바탕에 검정색입니다.</div></div>`);
+    const pad=sigPad($('#cv',root));$('#clr',root).onclick=()=>pad.clear();$('#pen',root).onclick=()=>pad.toggle();
     $('#sub',root).onclick=async()=>{
       if(pad.empty()){toast('서명을 해 주세요');return}
       const b=$('#sub',root);b.disabled=true;
