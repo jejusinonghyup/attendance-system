@@ -205,7 +205,7 @@ const DB={
   pull(){ // 로컬 → 화면 상태
     S.events={};for(const id in L.d.events)S.events[id]=L.d.events[id].meta;
     const e=L.d.events[S.eid];
-    S.people=e?Object.values(e.people).sort((a,b)=>(a.no||0)-(b.no||0)):[];
+    S.people=e?normNos(Object.values(e.people),false):[];
     S.logs=e?[...e.logs].sort((a,b)=>b.at-a.at).slice(0,300):[];
   },
   async saveEvent(m){
@@ -302,7 +302,7 @@ function subscribeEvent(){
   if(subKey===S.eid)return;subKey=S.eid;FB.unsubs.forEach(u=>u());FB.unsubs=[];S.people=[];S.logs=[];
   if(!S.eid||!S.cloud)return;
   const {onSnapshot,collection,query,orderBy,limit}=FB.m;
-  FB.unsubs.push(onSnapshot(collection(FB.db,'attendance_events',S.eid,'people'),s=>{S.people=s.docs.map(d=>d.data()).sort((a,b)=>(a.no||0)-(b.no||0));render()},e=>{S.cloudErr=e.code;renderHeader()}));
+  FB.unsubs.push(onSnapshot(collection(FB.db,'attendance_events',S.eid,'people'),s=>{S.people=normNos(s.docs.map(d=>d.data()),true);render()},e=>{S.cloudErr=e.code;renderHeader()}));
   FB.unsubs.push(onSnapshot(query(collection(FB.db,'attendance_events',S.eid,'logs'),orderBy('at','desc'),limit(300)),s=>{S.logs=s.docs.map(d=>d.data());renderStatic()},()=>{}));
 }
 
@@ -382,6 +382,17 @@ function buildList(){
   <div class="meta" id="listMeta"></div><div class="tbl" id="listBody"></div><div id="moreWrap"></div>`;
   $('#q').oninput=e=>{S.q=e.target.value;S.shown=150;renderList()};if(m.size==='large')setTimeout(()=>$('#q').focus(),60);
   ['fg','fb','fs'].forEach(k=>$('#'+k).onchange=e=>{S[k]=e.target.value;S.shown=150;renderList()});
+}
+/* 현장 등록자 등 순번이 없는 사람에게 마지막 번호 다음부터 순번을 부여 (참석 처리 시각 순) */
+const _noFix=new Set();
+function normNos(list,persist){
+  const miss=list.filter(p=>p.no==null||p.no==='');
+  if(miss.length){
+    let mx=Math.max(0,...list.map(p=>+p.no||0));
+    const t=p=>Math.min(...Object.values(p.checks||{}).map(k=>k.at||Infinity),Infinity);
+    miss.sort((a,b)=>t(a)-t(b)).forEach(p=>{p.no=++mx;if(persist&&!_noFix.has(p.id)){_noFix.add(p.id);DB.patchPerson(p.id,{no:p.no}).catch(()=>_noFix.delete(p.id))}});
+  }
+  return list.sort((a,b)=>(a.no||0)-(b.no||0));
 }
 function uniq(f){return [...new Set(S.people.map(p=>p[f]||'').filter(Boolean))].sort(natural)}
 function renderList(){
